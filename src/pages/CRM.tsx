@@ -89,8 +89,12 @@ export default function CRM() {
             ，因此电感电流是紧贴横轴的三角波，峰值恰为开关周期平均值的 2 倍。
           </p>
           <ConductionModeCompare />
-          <MathBlock stepNumber={1} label="CRM 电流关系" latex="I_{L,pk}(\theta) = 2\,I_{L,avg}(\theta), \qquad \Delta I_L = I_{L,avg}" />
-          <p>由此得到两项关键收益与一项代价：</p>
+          <MathBlock stepNumber={1} label="CRM 电流关系" latex="I_{L,pk}(\theta) = 2\,I_{L,avg}(\theta), \qquad \Delta I_L \equiv I_{L,pk}(\theta) = 2\,I_{L,avg}(\theta)" />
+          <p>
+            其中 <InlineMath latex="\Delta I_L" /> 按本站一贯口径取<strong className="text-foreground">峰峰值</strong>
+            （与「推导」页 CCM 的 <InlineMath latex="\Delta I_L" /> 同义），因此等于 <InlineMath latex="I_{L,pk}" />{' '}
+            而非其一半。由此得到两项关键收益与一项代价：
+          </p>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-lg border border-border bg-card p-3">
               <p className="mb-1 font-semibold text-emerald-400">零电流开通（ZCS）</p>

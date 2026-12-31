@@ -246,8 +246,10 @@ export function CrmSinglePhaseWaveform() {
 }
 
 /* ============================================================
-   图 3：同一输入电压下的一个周期 —— Ton 相同、Toff 差近 9 倍
-   （只画各一个周期：两串周期波形叠在一起会变成锯齿乱麻，读不出「上升沿重合」）
+   图 3：同一输入电压下的两个相位 —— T_on 相同，但峰值与斜率随 sinθ 变
+   （只画各一个周期：两串周期波形叠在一起会变成锯齿乱麻。
+     10° 的峰值只有 90° 的 17.4%，不能用同一高度画两条曲线——
+     那等于隐含「峰值不随 θ 变、上升斜率相同」，与 I_L,pk ∝ sinθ 矛盾。）
    ============================================================ */
 export function ConstantOnTimeWaveform() {
   const num = (v: number, d = 2) => v.toFixed(d)
@@ -255,17 +257,28 @@ export function ConstantOnTimeWaveform() {
   const pin = CASE_SPEC.pout / CASE_SPEC.efficiency
   const vac = CASE_SPEC.vinMin
   const l = r.inductance
+  const thNear = (10 * Math.PI) / 180
 
   const fPeak = r.fPeakLow // θ = 90°
-  const fNear = crmFrequency(vac, CASE_SPEC.vout, pin, CASE_SPEC.phases, l, (10 * Math.PI) / 180)
+  const fNear = crmFrequency(vac, CASE_SPEC.vout, pin, CASE_SPEC.phases, l, thNear)
   const tPeak = 1 / fPeak
   const tNear = 1 / fNear
   const toffPeak = tPeak - r.ton
   const toffNear = tNear - r.ton
 
+  // 峰值电流 I_pk(θ) = (2/N)(√2 Pin/Vac)·sinθ：10° 只有 90° 的 sin10°
+  const iPeak90 = ((2 / CASE_SPEC.phases) * (Math.SQRT2 * pin)) / vac
+  const iPeakNear = iPeak90 * Math.sin(thNear)
+  // 瞬时电压 v(θ)=√2·Vac·sinθ，决定上升斜率 v/L 与下降斜率 (V_o−v)/L
+  const v90 = Math.SQRT2 * vac
+  const vNear = v90 * Math.sin(thNear)
+  const upSlopeRatio = vNear / v90
+  const dnSlopeRatio = (CASE_SPEC.vout - vNear) / (CASE_SPEC.vout - v90)
+
   const x0 = 100
   const y0 = 250
-  const amp = 168
+  const amp = 168 // 90° 的峰值高度（px）
+  const ampNear = amp * (iPeakNear / iPeak90)
   const pxPerSec = 560 / (2 * tPeak)
   const tonPx = r.ton * pxPerSec
   const toffPeakPx = toffPeak * pxPerSec
@@ -276,14 +289,16 @@ export function ConstantOnTimeWaveform() {
 
   return (
     <FigureFrame
-      title="图 3　同一输入电压下的一个周期：T_on 相同，T_off 差近 9 倍"
+      title="图 3　同一输入电压下的两个相位：T_on 相同，峰值随 sinθ 变，T_off 差近 9 倍"
       caption={
         <>
-          两条曲线的<strong className="text-foreground">上升沿完全重合</strong>——斜率相同就是 T_on 相同，这是 CRM
-          「恒导通时间」最直接的样子；差别全在下降沿：波峰处瞬时电压高，电感放电慢，
-          T_off = {num(toffPeak * 1e6, 3)} µs；接近过零处瞬时电压低，放电极快，T_off 只剩{' '}
-          {num(toffNear * 1e6, 3)} µs。于是同样的 T_on，周期从 {num(tPeak * 1e6, 2)} µs（
-          {num(fPeak / 1000)} kHz）压到 {num(tNear * 1e6, 2)} µs（{num(fNear / 1000)} kHz）。
+          两条曲线的 <strong className="text-foreground">T_on 时长完全相同</strong>（横向跨度一样），但
+          <strong className="text-foreground">斜率并不相同</strong>：10° 的瞬时电压只有 90° 的{' '}
+          {num(upSlopeRatio * 100, 1)}%，上升斜率 v_in/L 与峰值电流（∝ sinθ）同比例缩到 {num(upSlopeRatio * 100, 1)}%，
+          两条边在图上并不重合。下降斜率是 (V_o − v_in)/L，v_in 越低反而越大（大{' '}
+          {num(dnSlopeRatio, 2)} 倍），所以 T_off 从 {num(toffPeak * 1e6, 3)} µs 缩到{' '}
+          {num(toffNear * 1e6, 3)} µs。同样的 T_on，周期从 {num(tPeak * 1e6, 2)} µs（{num(fPeak / 1000)} kHz）
+          压到 {num(tNear * 1e6, 2)} µs（{num(fNear / 1000)} kHz）。
           <strong className="text-foreground">变频不是控制器主动调的，是电感伏秒关系算出来的结果。</strong>
         </>
       }
@@ -306,9 +321,9 @@ export function ConstantOnTimeWaveform() {
         {/* T_on 标注 */}
         <line x1={x0} y1="52" x2={xPeak} y2="52" stroke={TXT} strokeWidth="1" markerEnd="url(#m3)" markerStart="url(#m3)" />
         <text x={(x0 + xPeak) / 2} y="44" textAnchor="middle" fontSize="11" fill={TXT}>
-          T_on = {num(r.ton * 1e6, 3)} µs（两条曲线完全相同）
+          T_on = {num(r.ton * 1e6, 3)} µs（时长相同，斜率不同）
         </text>
-        {/* 两条曲线：各画一个周期 */}
+        {/* 两条曲线：各画一个周期；峰值高度按 I_pk ∝ sinθ 缩放 */}
         <path
           d={`M ${x0} ${y0} L ${xPeak} ${y0 - amp} L ${xZeroPeak} ${y0}`}
           fill="none"
@@ -317,7 +332,7 @@ export function ConstantOnTimeWaveform() {
           strokeLinejoin="round"
         />
         <path
-          d={`M ${x0} ${y0} L ${xPeak} ${y0 - amp} L ${xZeroNear} ${y0}`}
+          d={`M ${x0} ${y0} L ${xPeak} ${y0 - ampNear} L ${xZeroNear} ${y0}`}
           fill="none"
           stroke={C_B}
           strokeWidth="2.4"
@@ -325,6 +340,15 @@ export function ConstantOnTimeWaveform() {
         />
         <circle cx={xZeroPeak} cy={y0} r="3.5" fill={C_A} />
         <circle cx={xZeroNear} cy={y0} r="3.5" fill={C_B} />
+        <circle cx={xPeak} cy={y0 - amp} r="3.5" fill={C_A} />
+        <circle cx={xPeak} cy={y0 - ampNear} r="3.5" fill={C_B} />
+        {/* 两个峰值各标各的数值 */}
+        <text x={xPeak + 10} y={y0 - amp - 9} fontSize="10" fill={C_A}>
+          I_pk(90°) = {num(iPeak90)} A
+        </text>
+        <text x={xPeak - 112} y={y0 - ampNear - 6} fontSize="10" fill={C_B}>
+          I_pk(10°) = {num(iPeakNear)} A
+        </text>
         {/* 图例与说明 */}
         <line x1="430" y1="104" x2="458" y2="104" stroke={C_A} strokeWidth="2.4" />
         <text x="464" y="108" fontSize="10" fill={TXT}>
@@ -335,13 +359,16 @@ export function ConstantOnTimeWaveform() {
           θ = 10°（近过零）
         </text>
         <text x="430" y="162" fontSize="10" fill={TXT}>
-          下降沿斜率 = (v_in − V_o)/L
+          上升斜率 = v_in / L
         </text>
         <text x="430" y="178" fontSize="10" fill={TXT_DIM}>
-          波峰处 v_in 高 → 放电慢
+          10° 仅为 90° 的 {num(upSlopeRatio * 100, 1)}%（峰值同比例）
         </text>
-        <text x="430" y="194" fontSize="10" fill={TXT_DIM}>
-          过零处 v_in 低 → 放电快
+        <text x="430" y="200" fontSize="10" fill={TXT}>
+          下降斜率 = (V_o − v_in) / L
+        </text>
+        <text x="430" y="216" fontSize="10" fill={TXT_DIM}>
+          10° 反而大 {num(dnSlopeRatio, 2)} 倍 → T_off 更短
         </text>
         {/* 周期长度对比（同一原点起算，直接比长短） */}
         <line x1={x0} y1="292" x2={xZeroNear} y2="292" stroke={C_B} strokeWidth="1" markerEnd="url(#m3b)" markerStart="url(#m3b)" />
